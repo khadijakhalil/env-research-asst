@@ -6,7 +6,7 @@
     <title>Environmental & Wildlife Research Assistant</title>
     
     <!-- Tailwind CSS with custom environmental, parchment and moss palette matching your uploaded stylesheet -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=o_1MSkHFfaVMf2uQiUn9wdvc53PCeIEJ0UR9iy2MmCr0gUPPc69Yk3qvWHnVXXZkcCGc0XIJGP509Z3OcyOaKcV18ml6quIDz_ecnVYc6A5lbhw_JnVxtHkUg5smtUIbswfLV5lkUbW4NRZUgj-ILySP41mrN1h_qPNZPhtW5Q-OF5CMFyr2bJyo2D4k-DM4VyOFhd5mGjS33jeBEwwSqF8mqcw-arr4v1bGCp7VEGoK7R2p1C1Pg6fGXSas7wvLoNGRulPC-gJJwa0ZnIlKDd9ri_ZyW6xU3xogWm6psKrFFSNJzEKdBkEjZjNBnFwtMluR3ZpIHqh0TvvFwCd4eiYto-FlBUaQIktC2mN4Q24" charset="UTF-8"></script><script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -474,6 +474,35 @@
             }
         }
 
+
+        // Safely parse Gemini JSON, even if the model wraps it in ```json markdown fences.
+        function parseGeminiJson(text) {
+            let cleaned = (text || '').trim();
+            if (!cleaned) {
+                throw new Error('Gemini returned an empty analysis response.');
+            }
+
+            // Remove common Markdown code fences: ```json ... ``` or ``` ... ```
+            cleaned = cleaned
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/i, '')
+                .trim();
+
+            // If the model adds extra text before/after JSON, extract the first JSON object.
+            const firstBrace = cleaned.indexOf('{');
+            const lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
+                cleaned = cleaned.slice(firstBrace, lastBrace + 1);
+            }
+
+            try {
+                return JSON.parse(cleaned);
+            } catch (err) {
+                console.error('Raw Gemini analysis response:', text);
+                throw new Error(`Model returned invalid JSON: ${err.message}`);
+            }
+        }
+
         async function analyzeDocument(docId) {
             const doc = State.documents.find(d => d.id === docId);
             if(!doc) return;
@@ -534,7 +563,11 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        contents: [{ parts: [{ text: prompt }] }]
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            temperature: 0,
+                            responseMimeType: "application/json"
+                        }
                     })
                 });
 
@@ -546,8 +579,8 @@
                     throw new Error(parsedError);
                 }
                 const data = await res.json();
-                const jsonText = data.candidates[0].content.parts[0].text;
-                const analysis = JSON.parse(jsonText);
+                const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                const analysis = parseGeminiJson(jsonText);
 
                 doc.analysis = analysis;
                 doc.status = analysis.isRelevant ? 'ready' : 'irrelevant';
