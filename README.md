@@ -1,4 +1,7 @@
 # env-research-asst
+
+Deployment: https://env-research-asst.vercel.app/
+
 This is an Environmental Wildlife Research Assistant, with dark mode.
 Gemini Flash is the model used.
 User is required to enter their own API key.
